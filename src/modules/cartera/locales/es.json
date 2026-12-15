@@ -185,7 +185,8 @@
       "estado": "Resultado capturado",
       "cancelar": "Cancelada",
       "evidencia": "Foto subida",
-      "borrar_evidencia": "Foto borrada"
+      "borrar_evidencia": "Foto borrada",
+      "costos": "Costos de cobranza generados"
     },
     "desdeApp": "desde la app de campo · {usuario}",
     "mesesAdeudo": "{n} mes de adeudo | {n} meses de adeudo",
@@ -194,7 +195,7 @@
   },
   "configuracion": {
     "titulo": "Configuración de cartera",
-    "descripcion": "Vigencia de las notificaciones, tamaño sugerido del lote, seguimiento, revisitas y el comprobante impreso.",
+    "descripcion": "Vigencia de las notificaciones, tamaño sugerido del lote, seguimiento, revisitas, el comprobante impreso y la UMA de los costos de cobranza.",
     "vigencia": "Vigencia de la notificación (días)",
     "vigenciaAyuda": "Mientras la notificación esté vigente la cuenta no entra en otro lote. Aplica a las que se generen después del cambio.",
     "capacidad": "Notificaciones sugeridas por lote",
@@ -208,7 +209,51 @@
     "revisita": "Intentos de revisita",
     "revisitaAyuda": "Intentos seguidos sin entregar (no entregada o usuario no localizado) después de los cuales la notificación ya no se revisita, solo se descarta.",
     "ticketQr": "QR de consulta de adeudo en el comprobante",
-    "ticketQrAyuda": "El ticket que se imprime en campo lleva un QR a la consulta de adeudo del portal con la cuenta ya puesta. Aplica a las listas que la app baje después del cambio."
+    "ticketQrAyuda": "El ticket que se imprime en campo lleva un QR a la consulta de adeudo del portal con la cuenta ya puesta. Aplica a las listas que la app baje después del cambio.",
+    "uma": "Valor diario de la UMA",
+    "umaAyuda": "Para los costos de ejecución y cobranza: 2 % del adeudo, nunca menos de 3 UMA ni más de 250 UMA. Aplica a los costos que se generen después del cambio.",
+    "umaFueraLimites": "Debe ser un importe entre {min} y {max}, con hasta dos decimales."
+  },
+  "costos": {
+    "titulo": "Costos de ejecución y cobranza",
+    "casilla": "Generar costos de ejecución y cobranza",
+    "casillaAyuda": "Factura S-55 por {monto} con IVA ({calculo}). Si no se pueden generar, el resultado tampoco se guarda.",
+    "casillaAyudaBloque": "A cada una, el 2 % de su adeudo, entre 3 y 250 UMA, con IVA. Las que no se puedan quedan sin capturar.",
+    "regla": {
+      "porcentaje": "2 % del adeudo de {base}",
+      "minimo": "el mínimo: 3 UMA de {uma}",
+      "maximo": "el máximo: 250 UMA de {uma}"
+    },
+    "estadoEtiqueta": "Estado",
+    "estado": {
+      "en_cola": "En cola",
+      "facturada": "Facturada",
+      "error": "Con error"
+    },
+    "sinGenerar": "Sin generar",
+    "monto": "Monto con IVA",
+    "montoAGenerar": "Monto a generar",
+    "factura": "Factura",
+    "facturaPendiente": "Se crea en Aquasoft Comercial en unos momentos",
+    "abandonada": "Abandonada en Aquasoft Comercial",
+    "generada": "Generados",
+    "delModuloViejo": "desde el módulo viejo",
+    "errorAyuda": "Aquasoft Comercial no aceptó la factura. Avisa a Sistemas para revisarla.",
+    "noSePuede": "No se pueden generar: {motivo}",
+    "generar": "Generar costos",
+    "confirmarTitulo": "¿Generar los costos de {ref}?",
+    "confirmarTexto": "Se crea en Aquasoft Comercial una factura S-55 por {monto} con IVA a cargo del titular. Desde Atención no se puede deshacer.",
+    "generados": "Costos generados. La factura se crea en Aquasoft Comercial en unos momentos.",
+    "guardadoConCostos": "Resultado guardado y costos generados",
+    "columna": "Costos",
+    "filtro": "Costos",
+    "generarBloque": "Generar costos ({n})",
+    "capturarParte": "Capturar resultado ({n})",
+    "bloqueTitulo": "Generar costos de {n} notificaciones",
+    "bloqueTexto": "A cada una se le crea en Aquasoft Comercial una factura S-55 por el 2 % de su adeudo, entre 3 y 250 UMA, con IVA. Las que no se puedan se informan y las demás siguen. Desde Atención no se puede deshacer.",
+    "bloqueGenerados": "Se generaron los costos de {n} notificaciones",
+    "bloqueErrores": "{n} no se pudieron generar:",
+    "bloqueGuardadoConCostos": "Se capturaron {n} notificaciones con sus costos"
   },
   "contrato": {
     "pestana": "Cobranza",

@@ -5,21 +5,24 @@ import { useRoute } from 'vue-router'
 import DialogoResultado from '../components/DialogoResultado.vue'
 import FichaNotificacion from '../components/FichaNotificacion.vue'
 import TablaNotificaciones from '../components/TablaNotificaciones.vue'
-import { useCapturaBloque, useNotificaciones } from '../composables/useNotificaciones'
+import { useCapturaBloque, useCostosBloque, useNotificaciones } from '../composables/useNotificaciones'
 import { obtenerCatalogos, obtenerLotes } from '../services/carteraApi'
-import type { EstadoNotificacion, Lote, Notificacion, RespuestaCatalogos } from '../types/cartera'
+import type { EstadoNotificacion, FiltroCostos, Lote, Notificacion, RespuestaCatalogos } from '../types/cartera'
 import { COLOR_NOTIFICACION } from '../utils/cartera'
 import { useNotificacion } from '@/composables/useNotificacion'
 import { entero, fechaIso } from '@/utils/formato'
 
 /*
  * Notificaciones: la lista general (nuevas e importadas) con filtros, su ficha y la captura en bloque de las marcadas.
+ * Quien tiene «Generar costos de cobranza» también genera en bloque los costos de las cerradas (XEL1-826).
  */
 const { t } = useI18n()
 const route = useRoute()
 const notificar = useNotificacion()
 const n = useNotificaciones()
 const bloque = useCapturaBloque()
+const costosBloque = useCostosBloque()
+const confirmandoCostos = ref(false)
 const catalogos = ref<RespuestaCatalogos | null>(null)
 const fichaId = ref<string | null>(null)
 const fichaAbierta = ref(false)
@@ -54,8 +57,15 @@ function alternarEstado(codigo: string) {
 const notificadores = computed(() => (catalogos.value?.notificadores ?? []).map(a => ({ value: a.id, title: a.nombre })))
 const origenes = computed(() => [{ value: 'atencion', title: t('cartera.comun.origenAtencion') }, { value: 'legado', title: t('cartera.comun.origenLegado') }])
 
+const filtrosCostos = computed(() => (['sin_generar', 'en_cola', 'facturada', 'error'] as const)
+  .map(v => ({ value: v, title: v === 'sin_generar' ? t('cartera.costos.sinGenerar') : t(`cartera.costos.estado.${v}`) })))
+
+/** La columna de costos sale para quien los genera o cuando se filtra por ellos. */
+const mostrarCostos = computed(() => n.puedeFacturar.value || !!n.filtros.costos)
+
 const minimo = computed(() => {
-  const dias = n.filas.value.filter(f => n.seleccion.value.has(f.id) && f.emitida).map(f => fechaIso(new Date(f.emitida!)))
+  const ids = new Set(n.paraCapturar.value)
+  const dias = n.filas.value.filter(f => ids.has(f.id) && f.emitida).map(f => fechaIso(new Date(f.emitida!)))
 
   return dias.length ? dias.sort().at(-1)! : null
 })
@@ -65,16 +75,29 @@ function ver(f: Notificacion) {
   fichaAbierta.value = true
 }
 
-async function capturar(datos: { resultado: Parameters<typeof bloque.capturar>[1]; fecha: string; observacion: string | null }) {
-  const r = await bloque.capturar([...n.seleccion.value], datos.resultado, datos.fecha, datos.observacion)
+async function capturar(datos: { resultado: Parameters<typeof bloque.capturar>[1]; fecha: string; observacion: string | null; generarCostos: boolean }) {
+  const r = await bloque.capturar(n.paraCapturar.value, datos.resultado, datos.fecha, datos.observacion, datos.generarCostos)
   if (!r)
     return
   capturando.value = false
   n.seleccion.value = new Set()
   if (r.capturadas)
-    notificar.exito(t('cartera.captura.bloqueGuardado', { n: r.capturadas }))
+    notificar.exito(t(r.con_costos ? 'cartera.costos.bloqueGuardadoConCostos' : 'cartera.captura.bloqueGuardado', { n: r.capturadas }))
   if (r.errores.length)
     notificar.aviso(`${t('cartera.captura.bloqueErrores', { n: r.errores.length })} ${r.errores.map(e => `${e.ref ?? e.id}: ${e.motivo}`).join(' · ')}`, { timeout: 12000 })
+  n.cargar(n.paginacion.value.pagina)
+}
+
+async function generarCostos() {
+  const r = await costosBloque.generar(n.paraCostos.value)
+  if (!r)
+    return
+  confirmandoCostos.value = false
+  n.seleccion.value = new Set()
+  if (r.generadas)
+    notificar.exito(t('cartera.costos.bloqueGenerados', { n: r.generadas }))
+  if (r.errores.length)
+    notificar.aviso(`${t('cartera.costos.bloqueErrores', { n: r.errores.length })} ${r.errores.map(e => `${e.ref ?? e.id}: ${e.motivo}`).join(' · ')}`, { timeout: 12000 })
   n.cargar(n.paginacion.value.pagina)
 }
 
@@ -179,6 +202,15 @@ onBeforeUnmount(() => n.detener())
         class="as-filtro--sm"
         @update:model-value="(v: 'atencion' | 'legado' | null) => n.aplicar({ origen: v })"
       />
+      <VSelect
+        v-if="n.puedeFacturar.value || n.filtros.costos"
+        :model-value="n.filtros.costos"
+        :items="filtrosCostos"
+        :label="t('cartera.costos.filtro')"
+        clearable
+        class="as-filtro--sm"
+        @update:model-value="(v: FiltroCostos | null) => n.aplicar({ costos: v })"
+      />
     </AsBarraFiltros>
 
     <div
@@ -205,7 +237,9 @@ onBeforeUnmount(() => n.detener())
     <TablaNotificaciones
       :filas="n.filas.value"
       :seleccion="n.seleccion.value"
-      :seleccionable="n.puedeOperar.value"
+      :seleccionable="n.puedeOperar.value || n.puedeFacturar.value"
+      :marcable="n.marcable"
+      :mostrar-costos="mostrarCostos"
       :cargando="n.cargando.value"
       :error="n.error.value"
       :paginacion="n.paginacion.value"
@@ -222,12 +256,24 @@ onBeforeUnmount(() => n.detener())
       class="notificaciones__barra"
     >
       <span>{{ t('cartera.notificaciones.marcadas', { n: n.seleccion.value.size }, n.seleccion.value.size) }}</span>
-      <AsBtnPrimario
-        prepend-icon="tabler-clipboard-check"
-        @click="capturando = true"
-      >
-        {{ t('cartera.notificaciones.capturar') }}
-      </AsBtnPrimario>
+      <div class="d-flex flex-wrap gap-2">
+        <VBtn
+          v-if="n.puedeFacturar.value && n.paraCostos.value.length"
+          variant="tonal"
+          color="primary"
+          prepend-icon="tabler-receipt"
+          @click="confirmandoCostos = true"
+        >
+          {{ t('cartera.costos.generarBloque', { n: n.paraCostos.value.length }) }}
+        </VBtn>
+        <AsBtnPrimario
+          v-if="n.paraCapturar.value.length"
+          prepend-icon="tabler-clipboard-check"
+          @click="capturando = true"
+        >
+          {{ n.paraCapturar.value.length === n.seleccion.value.size ? t('cartera.notificaciones.capturar') : t('cartera.costos.capturarParte', { n: n.paraCapturar.value.length }) }}
+        </AsBtnPrimario>
+      </div>
     </div>
 
     <FichaNotificacion
@@ -238,10 +284,11 @@ onBeforeUnmount(() => n.detener())
     />
     <DialogoResultado
       v-model:abierto="capturando"
-      :titulo="t('cartera.captura.tituloBloque', { n: n.seleccion.value.size })"
+      :titulo="t('cartera.captura.tituloBloque', { n: n.paraCapturar.value.length })"
       :resultados="resultados"
       :cargando="bloque.enviando.value"
       :minimo="minimo"
+      :ofrecer-costos="n.puedeFacturar.value"
       @confirmar="capturar"
     >
       <VAlert
@@ -254,6 +301,29 @@ onBeforeUnmount(() => n.detener())
         {{ bloque.error.value.mensaje }}
       </VAlert>
     </DialogoResultado>
+    <AsDialogo
+      v-model:abierto="confirmandoCostos"
+      :titulo="t('cartera.costos.bloqueTitulo', { n: n.paraCostos.value.length })"
+      tamano="sm"
+      variante="confirmar"
+      :cargando="costosBloque.enviando.value"
+      :texto-confirmar="t('cartera.costos.generar')"
+      :texto-cancelar="t('cartera.captura.volver')"
+      @confirmar="generarCostos"
+    >
+      <p class="mb-0">
+        {{ t('cartera.costos.bloqueTexto') }}
+      </p>
+      <VAlert
+        v-if="costosBloque.error.value"
+        type="error"
+        variant="tonal"
+        density="compact"
+        class="mt-3"
+      >
+        {{ costosBloque.error.value.mensaje }}
+      </VAlert>
+    </AsDialogo>
   </div>
 </template>
 

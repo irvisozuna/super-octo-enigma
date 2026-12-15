@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useConfiguracion } from '../composables/useConfiguracion'
+import { useConfiguracion, valorValido } from '../composables/useConfiguracion'
 import { documentoEnCurso, useLote } from '../composables/useLotes'
 import { useNotificaciones } from '../composables/useNotificaciones'
 import { useNotificar } from '../composables/useNotificar'
 import { useSeguimiento } from '../composables/useSeguimiento'
 import { useEvidencia } from '../composables/useEvidencia'
 import type { CuentaCandidata, ItemCatalogo, Notificacion, RespuestaCatalogos } from '../types/cartera'
-import { COLOR_NOTIFICACION, cuerpoBusqueda, deGerencias, esCapturable, filtrosActivos, filtrosBusquedaIniciales, filtrosNotificacionesIniciales, grupoResultado, hijosDe, parametrosNotificaciones, recortar } from '../utils/cartera'
+import { COLOR_NOTIFICACION, admiteCostos, cuerpoBusqueda, deGerencias, esCapturable, filtrosActivos, filtrosBusquedaIniciales, filtrosNotificacionesIniciales, grupoResultado, hijosDe, parametrosNotificaciones, recortar, textoCalculoCostos } from '../utils/cartera'
 
 const api = vi.hoisted(() => ({
   obtenerCatalogos: vi.fn(),
@@ -33,9 +33,13 @@ const api = vi.hoisted(() => ({
   accionSeguimiento: vi.fn(),
   cerrarOrdenSeguimiento: vi.fn(),
   guardarConfiguracion: vi.fn(),
+  generarCostos: vi.fn(),
+  generarCostosEnBloque: vi.fn(),
 }))
 
 vi.mock('../services/carteraApi', () => api)
+
+const costos = { estado: 'facturada' as const, monto: 339.42, base: 1000, uma: 113.14, regla: 'minimo' as const, origen: 'atencion' as const, factura: 'IN2612-300501', factura_url: null, factura_abandonada: false, fecha: null, por: null, error: null, intentos: 1 }
 
 const item = (id: number, padre: number | null = null): ItemCatalogo => ({ id, codigo: null, nombre: `I${id}`, padre, activo: true })
 
@@ -49,7 +53,7 @@ const catalogos: RespuestaCatalogos = {
   estatus: [],
   notificadores: [{ id: 'a1', nombre: 'Notificador' }],
   resultados: [{ codigo: 'recibida', nombre: 'Recibida' }],
-  configuracion: { vigencia_dias: 90, capacidad_lote: 2, seguimiento_dias: 15 },
+  configuracion: { vigencia_dias: 90, capacidad_lote: 2, seguimiento_dias: 15, revisita_intentos: 3, ticket_qr: 0, uma_diaria: 113.14 },
   corte: '2026-11-06',
   puede_operar: true,
   generacion_activa: true,
@@ -150,6 +154,29 @@ describe('reglas puras', () => {
     expect(esCapturable(notificacion({}))).toBe(true)
     expect(esCapturable(notificacion({ estado_codigo: 'recibida' }))).toBe(false)
     expect(esCapturable(notificacion({ se_captura_aqui: false }))).toBe(false)
+  })
+
+  it('costos (XEL1-826): se piden a cerradas con resultado o vencidas sin costos, y se filtra por su estado', () => {
+    expect(admiteCostos(notificacion({ estado_codigo: 'recibida' }))).toBe(true)
+    expect(admiteCostos(notificacion({ estado_codigo: 'no_entregada' }))).toBe(true)
+    expect(admiteCostos(notificacion({ estado_codigo: 'vencida' }))).toBe(true)
+    expect(admiteCostos(notificacion({}))).toBe(false)
+    expect(admiteCostos(notificacion({ estado_codigo: 'cancelada' }))).toBe(false)
+    expect(admiteCostos(notificacion({ estado_codigo: 'recibida', costos }))).toBe(false)
+    expect(parametrosNotificaciones({ ...filtrosNotificacionesIniciales(), costos: 'sin_generar' }, 1, 50))
+      .toEqual({ pagina: 1, por_pagina: 50, costos: 'sin_generar' })
+
+    const t = (clave: string, v?: Record<string, unknown>) => `${clave}:${JSON.stringify(v)}`
+
+    expect(textoCalculoCostos(t, { regla: 'minimo', base: 1000, uma: 113.14 })).toBe('cartera.costos.regla.minimo:{"base":"$1,000.00","uma":"$113.14"}')
+  })
+
+  it('la UMA acepta centavos y nada más; los demás valores siguen enteros', () => {
+    expect(valorValido('uma_diaria', 117.31, 1, 10000)).toBe(true)
+    expect(valorValido('uma_diaria', 113.14, 1, 10000)).toBe(true)
+    expect(valorValido('uma_diaria', 117.315, 1, 10000)).toBe(false)
+    expect(valorValido('uma_diaria', 0, 1, 10000)).toBe(false)
+    expect(valorValido('vigencia_dias', 60.5, 1, 365)).toBe(false)
   })
 })
 
@@ -299,6 +326,29 @@ describe('useNotificaciones', () => {
     await n.cargar()
     expect(n.seleccion.value.size).toBe(0)
   })
+
+  it('con «Generar costos de cobranza» también marca las cerradas sin costos y separa qué se captura y qué se factura (XEL1-826)', async () => {
+    api.obtenerNotificaciones.mockResolvedValueOnce({
+      notificaciones: [notificacion({ id: 'a' }), notificacion({ id: 'b', estado_codigo: 'recibida' }), notificacion({ id: 'c', estado_codigo: 'recibida', costos }), notificacion({ id: 'd', estado_codigo: 'cancelada' })],
+      paginacion: { pagina: 1, por_pagina: 50, total: 4 },
+      puede_operar: true,
+      puede_facturar: true,
+    })
+
+    const n = useNotificaciones()
+
+    await n.cargar()
+    n.marcarTodas(true)
+    expect([...n.seleccion.value]).toEqual(['a', 'b'])
+    expect(n.paraCapturar.value).toEqual(['a'])
+    expect(n.paraCostos.value).toEqual(['b'])
+
+    // Sin el permiso, las cerradas no se marcan
+    api.obtenerNotificaciones.mockResolvedValueOnce({ notificaciones: [notificacion({ id: 'a' }), notificacion({ id: 'b', estado_codigo: 'recibida' })], paginacion: { pagina: 1, por_pagina: 50, total: 2 }, puede_operar: true, puede_facturar: false })
+    await n.cargar()
+    n.marcarTodas(true)
+    expect([...n.seleccion.value]).toEqual(['a'])
+  })
 })
 
 describe('useConfiguracion', () => {
@@ -337,6 +387,24 @@ describe('useConfiguracion', () => {
     c.edicion.ticket_qr = 1
     expect(await c.guardar()).toBe(true)
     expect(api.guardarConfiguracion).toHaveBeenLastCalledWith({ ticket_qr: 1 })
+  })
+
+  it('la UMA se edita con centavos y se manda como número (XEL1-826)', async () => {
+    const limites = { vigencia_dias: { min: 1, max: 365 }, capacidad_lote: { min: 1, max: 500 }, seguimiento_dias: { min: 1, max: 180 }, uma_diaria: { min: 1, max: 10000 } }
+    const valores = { vigencia_dias: 90, capacidad_lote: 45, seguimiento_dias: 15, uma_diaria: 113.14 }
+
+    api.obtenerConfiguracion.mockResolvedValue({ valores, limites, puede_editar: true })
+    api.guardarConfiguracion.mockResolvedValue({ valores: { ...valores, uma_diaria: 117.31 }, limites, puede_editar: true })
+
+    const c = useConfiguracion()
+
+    await c.cargar()
+    c.edicion.uma_diaria = 117.315
+    expect(c.invalido.value).toBe('uma_diaria')
+    c.edicion.uma_diaria = 117.31
+    expect(c.invalido.value).toBeNull()
+    expect(await c.guardar()).toBe(true)
+    expect(api.guardarConfiguracion).toHaveBeenLastCalledWith({ uma_diaria: 117.31 })
   })
 })
 

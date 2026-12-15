@@ -13,7 +13,10 @@ const c = useConfiguracion()
 const editable = computed(() => c.datos.value?.puede_editar ?? false)
 type Clave = keyof Configuracion
 const limite = (clave: Clave) => c.datos.value?.limites[clave] ?? { min: 1, max: 1 }
-const regla = (clave: Clave) => () => c.invalido.value === clave ? t('cartera.configuracion.fueraLimites', limite(clave)) : true
+
+const regla = (clave: Clave) => () => c.invalido.value === clave
+  ? t(clave === 'uma_diaria' ? 'cartera.configuracion.umaFueraLimites' : 'cartera.configuracion.fueraLimites', limite(clave))
+  : true
 
 async function guardar() {
   if (await c.guardar())
@@ -125,6 +128,21 @@ onMounted(() => c.cargar())
         :hint="t('cartera.configuracion.ticketQrAyuda')"
         persistent-hint
         :readonly="!editable"
+        class="mb-5"
+      />
+      <VTextField
+        v-if="c.claves.value.includes('uma_diaria')"
+        v-model.number="c.edicion.uma_diaria"
+        type="number"
+        step="0.01"
+        :min="limite('uma_diaria').min"
+        :max="limite('uma_diaria').max"
+        prefix="$"
+        :label="t('cartera.configuracion.uma')"
+        :hint="t('cartera.configuracion.umaAyuda')"
+        persistent-hint
+        :readonly="!editable"
+        :rules="[regla('uma_diaria')]"
         class="mb-5"
       />
       <div

@@ -1,6 +1,7 @@
 import { createMongoAbility } from '@casl/ability'
 
-export type Actions = 'create' | 'read' | 'update' | 'delete' | 'manage' | 'export' | 'generate' | 'operate' | 'use'
+// invoice: generar costos de cobranza de cartera (cartera-costos, XEL1-826)
+export type Actions = 'create' | 'read' | 'update' | 'delete' | 'manage' | 'export' | 'generate' | 'operate' | 'use' | 'invoice'
 
 // Sujetos del módulo de reportes: gruesos a propósito (la granularidad por reporte la aplica el servidor)
 export type SubjectsReportes = 'reportes' | 'tableros' | 'documentos' | 'reportes-admin' | 'reportes-fuentes'

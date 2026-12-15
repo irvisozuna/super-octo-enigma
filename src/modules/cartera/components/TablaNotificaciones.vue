@@ -2,14 +2,15 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { EstadoNotificacion, Notificacion, Paginacion } from '../types/cartera'
-import { COLOR_NOTIFICACION, COLOR_TICKET, esCapturable } from '../utils/cartera'
+import { COLOR_COSTOS, COLOR_NOTIFICACION, COLOR_TICKET, esCapturable } from '../utils/cartera'
 import type { ColumnaTabla, PaginacionTabla } from '@/components/as/tipos'
 import type { ErrorReporte } from '@/services/errores'
 import { fechaCorta, moneda } from '@/utils/formato'
 
 /*
- * Tabla de notificaciones (lote y lista general). Con `seleccionable`, una casilla por fila capturable para la captura
- * en bloque; las que ya tienen resultado o son del módulo viejo no se marcan.
+ * Tabla de notificaciones (lote y lista general). Con `seleccionable`, una casilla por fila marcable: por defecto las
+ * que se pueden capturar; la lista general también marca las cerradas sin costos para quien los genera (XEL1-826).
+ * Con `mostrarCostos`, la columna de costos de ejecución y cobranza.
  */
 const props = withDefaults(defineProps<{
   filas: Notificacion[]
@@ -19,7 +20,9 @@ const props = withDefaults(defineProps<{
   error?: ErrorReporte | null
   paginacion?: Paginacion | null
   mostrarLote?: boolean
-}>(), { seleccion: () => new Set(), seleccionable: false, cargando: false, error: null, paginacion: null, mostrarLote: false })
+  mostrarCostos?: boolean
+  marcable?: (fila: Notificacion) => boolean
+}>(), { seleccion: () => new Set(), seleccionable: false, cargando: false, error: null, paginacion: null, mostrarLote: false, mostrarCostos: false, marcable: esCapturable })
 
 const emit = defineEmits<{
   'ver': [fila: Notificacion]
@@ -31,9 +34,9 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const capturables = computed(() => props.filas.filter(esCapturable))
-const todas = computed(() => capturables.value.length > 0 && capturables.value.every(f => props.seleccion.has(f.id)))
-const algunas = computed(() => !todas.value && capturables.value.some(f => props.seleccion.has(f.id)))
+const marcables = computed(() => props.filas.filter(f => props.marcable(f)))
+const todas = computed(() => marcables.value.length > 0 && marcables.value.every(f => props.seleccion.has(f.id)))
+const algunas = computed(() => !todas.value && marcables.value.some(f => props.seleccion.has(f.id)))
 
 const columnas = computed<ColumnaTabla<Notificacion>[]>(() => [
   ...(props.seleccionable ? [{ clave: 'marca', titulo: '', formato: 'personalizado' as const, ordenable: false, ancho: 48 }] : []),
@@ -43,6 +46,7 @@ const columnas = computed<ColumnaTabla<Notificacion>[]>(() => [
   { clave: 'adeudo', titulo: t('cartera.comun.adeudo'), formato: 'moneda', ancho: 120 },
   { clave: 'estado', titulo: t('cartera.comun.estado'), formato: 'personalizado', ancho: 210 },
   { clave: 'ticket', titulo: t('cartera.comun.ticket'), formato: 'personalizado', ancho: 120, ordenable: false },
+  ...(props.mostrarCostos ? [{ clave: 'costos', titulo: t('cartera.costos.columna'), formato: 'personalizado' as const, ancho: 140, ordenable: false }] : []),
   { clave: 'vence', titulo: t('cartera.comun.vence'), formato: 'fecha', ancho: 110 },
 ])
 
@@ -82,7 +86,7 @@ const textoTicket = (f: Notificacion) => f.ticket.estado === 'creado'
       <VCheckbox
         :model-value="todas"
         :indeterminate="algunas"
-        :disabled="!capturables.length"
+        :disabled="!marcables.length"
         density="compact"
         hide-details
         :label="t('cartera.notificar.marcarTodas')"
@@ -91,7 +95,7 @@ const textoTicket = (f: Notificacion) => f.ticket.estado === 'creado'
     </template>
     <template #celda-marca="{ fila }">
       <VCheckboxBtn
-        v-if="esCapturable(fila)"
+        v-if="marcable(fila)"
         :model-value="seleccion.has(fila.id)"
         density="compact"
         :aria-label="fila.ref"
@@ -166,6 +170,26 @@ const textoTicket = (f: Notificacion) => f.ticket.estado === 'creado'
       >
         {{ textoTicket(fila) }}
       </VChip>
+    </template>
+    <template #celda-costos="{ fila }">
+      <template v-if="(fila as Notificacion).costos">
+        <VChip
+          size="small"
+          label
+          variant="text"
+          :color="COLOR_COSTOS[(fila as Notificacion).costos!.estado]"
+          :title="(fila as Notificacion).costos!.error ?? undefined"
+        >
+          {{ t(`cartera.costos.estado.${(fila as Notificacion).costos!.estado}`) }}
+        </VChip>
+        <div class="as-secundario as-num">
+          {{ (fila as Notificacion).costos!.factura ?? moneda((fila as Notificacion).costos!.monto) }}
+        </div>
+      </template>
+      <span
+        v-else
+        class="as-secundario"
+      >—</span>
     </template>
   </AsTablaDatos>
 </template>

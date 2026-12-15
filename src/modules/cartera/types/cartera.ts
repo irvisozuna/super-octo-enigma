@@ -28,6 +28,9 @@ export interface Configuracion {
 
   /** 1 = el comprobante impreso lleva el QR de consulta de adeudo (XEL1-684). */
   ticket_qr: number
+
+  /** Valor diario de la UMA para los costos de ejecución y cobranza, en pesos con centavos (XEL1-826). */
+  uma_diaria: number
 }
 
 export interface RespuestaCatalogos {
@@ -210,6 +213,50 @@ export interface Notificacion {
 
   /** Solo en el detalle del lote, para el mapa del recorrido. */
   toma?: { lat: number; lng: number } | null
+
+  /** Costos de ejecución y cobranza (XEL1-826); null si no se han generado. */
+  costos?: CostosNotificacion | null
+}
+
+/* Costos de ejecución y cobranza (XEL1-826) */
+
+export type EstadoCostos = 'en_cola' | 'facturada' | 'error'
+
+/** Filtro de la lista por costos. */
+export type FiltroCostos = 'sin_generar' | EstadoCostos
+
+export type ReglaCostos = 'porcentaje' | 'minimo' | 'maximo'
+
+/** El cálculo: 2 % del adeudo, con mínimo de 3 UMA y máximo de 250 UMA, IVA incluido. */
+export interface CalculoCostos {
+  base: number
+  uma: number
+  porcentaje: number
+  minimo: number
+  maximo: number
+  regla: ReglaCostos
+  monto: number
+}
+
+export interface CostosNotificacion {
+  estado: EstadoCostos
+  monto: number
+  base: number | null
+  uma: number | null
+  regla: ReglaCostos | null
+  origen: 'atencion' | 'legado'
+  factura: string | null
+  factura_url: string | null
+  factura_abandonada: boolean
+  fecha: string | null
+  por: string | null
+  error: string | null
+  intentos: number
+}
+
+export interface RespuestaCostosBloque {
+  generadas: number
+  errores: ErrorCaptura[]
 }
 
 export interface RespuestaLote extends Lote {
@@ -226,6 +273,9 @@ export interface RespuestaNotificaciones {
   notificaciones: Notificacion[]
   paginacion: Paginacion
   puede_operar: boolean
+
+  /** Tiene «Generar costos de cobranza» (XEL1-826). */
+  puede_facturar?: boolean
 
   /** Cuántas hay en cada estado con los demás filtros (sin el de estado), para los contadores (XEL1-680). */
   conteos?: Partial<Record<EstadoNotificacion, number>>
@@ -270,6 +320,15 @@ export interface FichaNotificacion extends Notificacion {
   toma?: { lat: number; lng: number } | null
   captura_campo?: CapturaCampo | null
   umbral_lejos_m?: number
+
+  /** XEL1-826: el cálculo antes de generar, por qué no se puede y si este usuario puede. */
+  costos_calculo?: CalculoCostos | null
+  costos_motivo?: string | null
+  puede_facturar?: boolean
+  puede_generar_costos?: boolean
+
+  /** Abierta: se pueden ofrecer los costos en el diálogo de captura. */
+  costos_al_capturar?: boolean
 }
 
 export type TipoEvidencia = 'acta' | 'fachada' | 'toma' | 'otro'
@@ -300,6 +359,9 @@ export interface ErrorCaptura {
 
 export interface RespuestaCapturaBloque {
   capturadas: number
+
+  /** Las que además pidieron sus costos (XEL1-826). */
+  con_costos?: number
   errores: ErrorCaptura[]
 }
 
@@ -316,6 +378,7 @@ export interface FiltrosNotificaciones {
   notificador: string | null
   cuenta: string
   origen: 'atencion' | 'legado' | null
+  costos: FiltroCostos | null
   desde: string | null
   hasta: string | null
 }

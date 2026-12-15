@@ -9,6 +9,7 @@ import type {
   RespuestaCapturaBloque,
   RespuestaCatalogos,
   RespuestaConfiguracion,
+  RespuestaCostosBloque,
   RespuestaEvidencias,
   RespuestaGenerar,
   RespuestaJornada,
@@ -85,12 +86,22 @@ export function descargarDocumentoNotificacion(id: string): Promise<Blob> {
   return rawApi(`${BASE}/notificaciones/${encodeURIComponent(id)}/documento`, { responseType: 'blob' })
 }
 
-export function capturarResultado(id: string, resultado: ResultadoNotificacion, fecha: string, observacion?: string | null): Promise<FichaNotificacion> {
-  return rawApi(`${BASE}/notificaciones/${encodeURIComponent(id)}/resultado`, { method: 'POST', body: { resultado, fecha, observacion: observacion || undefined } })
+/** `conCostos`: además genera los costos de ejecución y cobranza en la misma operación (XEL1-826). */
+export function capturarResultado(id: string, resultado: ResultadoNotificacion, fecha: string, observacion?: string | null, conCostos = false): Promise<FichaNotificacion> {
+  return rawApi(`${BASE}/notificaciones/${encodeURIComponent(id)}/resultado`, { method: 'POST', body: { resultado, fecha, observacion: observacion || undefined, generar_costos: conCostos || undefined } })
 }
 
-export function capturarEnBloque(notificaciones: string[], resultado: ResultadoNotificacion, fecha: string, observacion?: string | null): Promise<RespuestaCapturaBloque> {
-  return rawApi(`${BASE}/notificaciones/resultados`, { method: 'POST', body: { notificaciones, resultado, fecha, observacion: observacion || undefined } })
+export function capturarEnBloque(notificaciones: string[], resultado: ResultadoNotificacion, fecha: string, observacion?: string | null, conCostos = false): Promise<RespuestaCapturaBloque> {
+  return rawApi(`${BASE}/notificaciones/resultados`, { method: 'POST', body: { notificaciones, resultado, fecha, observacion: observacion || undefined, generar_costos: conCostos || undefined } })
+}
+
+/** Costos de ejecución y cobranza de una notificación ya cerrada; devuelve la ficha (XEL1-826). */
+export function generarCostos(id: string): Promise<FichaNotificacion> {
+  return rawApi(`${BASE}/notificaciones/${encodeURIComponent(id)}/costos`, { method: 'POST' })
+}
+
+export function generarCostosEnBloque(notificaciones: string[]): Promise<RespuestaCostosBloque> {
+  return rawApi(`${BASE}/notificaciones/costos`, { method: 'POST', body: { notificaciones } })
 }
 
 export function cancelarNotificacion(id: string, motivo: string): Promise<FichaNotificacion> {

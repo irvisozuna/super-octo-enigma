@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { Opcion, ResultadoNotificacion } from '../types/cartera'
-import { hoyLocal } from '@/utils/formato'
+import type { CalculoCostos, Opcion, ResultadoNotificacion } from '../types/cartera'
+import { textoCalculoCostos } from '../utils/cartera'
+import { hoyLocal, moneda } from '@/utils/formato'
 
 /*
  * Captura del resultado, de una notificación o de varias a la vez (mismo resultado, fecha y observación).
  * La fecha va entre la emisión y hoy; el servidor la vuelve a validar.
+ *
+ * Con `ofrecerCostos`, la casilla de costos de ejecución y cobranza (XEL1-826): opcional y sin marcar (Milton,
+ * 15/12/2026). Con una sola notificación muestra el cálculo; en bloque, la regla.
  */
 const props = defineProps<{
   abierto: boolean
@@ -16,25 +20,37 @@ const props = defineProps<{
 
   /** Día de emisión más antiguo (AAAA-MM-DD): no se acepta una fecha anterior. */
   minimo?: string | null
+
+  /** Ofrecer los costos de ejecución y cobranza al cerrar (quien tiene el permiso). */
+  ofrecerCostos?: boolean
+
+  /** El cálculo de esa notificación; en bloque no va. */
+  calculo?: CalculoCostos | null
 }>()
 
 const emit = defineEmits<{
   'update:abierto': [valor: boolean]
-  'confirmar': [datos: { resultado: ResultadoNotificacion; fecha: string; observacion: string | null }]
+  'confirmar': [datos: { resultado: ResultadoNotificacion; fecha: string; observacion: string | null; generarCostos: boolean }]
 }>()
 
 const { t } = useI18n()
 const resultado = ref<ResultadoNotificacion | null>(null)
 const fecha = ref(hoyLocal())
 const observacion = ref('')
+const generarCostos = ref(false)
 
 watch(() => props.abierto, abierto => {
   if (abierto) {
     resultado.value = null
     fecha.value = hoyLocal()
     observacion.value = ''
+    generarCostos.value = false
   }
 })
+
+const ayudaCostos = computed(() => props.calculo
+  ? t('cartera.costos.casillaAyuda', { monto: moneda(props.calculo.monto), calculo: textoCalculoCostos(t, props.calculo) })
+  : t('cartera.costos.casillaAyudaBloque'))
 
 const opciones = computed(() => props.resultados.map(r => ({ value: r.codigo, title: r.nombre })))
 const fechaValida = computed(() => !!fecha.value && fecha.value <= hoyLocal() && (!props.minimo || fecha.value >= props.minimo))
@@ -42,7 +58,7 @@ const listo = computed(() => !!resultado.value && fechaValida.value)
 
 function confirmar() {
   if (listo.value && resultado.value)
-    emit('confirmar', { resultado: resultado.value, fecha: fecha.value, observacion: observacion.value.trim() || null })
+    emit('confirmar', { resultado: resultado.value, fecha: fecha.value, observacion: observacion.value.trim() || null, generarCostos: !!props.ofrecerCostos && generarCostos.value })
 }
 </script>
 
@@ -82,6 +98,28 @@ function confirmar() {
       counter="1000"
       maxlength="1000"
     />
+    <div
+      v-if="ofrecerCostos"
+      class="dialogo-resultado__costos"
+    >
+      <VCheckbox
+        v-model="generarCostos"
+        density="compact"
+        color="primary"
+        :label="t('cartera.costos.casilla')"
+        :hint="ayudaCostos"
+        persistent-hint
+      />
+    </div>
     <slot />
   </AsDialogo>
 </template>
+
+<style scoped>
+/* La casilla de costos va aparte de los datos de la captura: es otra decisión, no un campo más */
+.dialogo-resultado__costos {
+  border-block-start: var(--as-borde);
+  margin-block-start: var(--as-sp-3);
+  padding-block-start: var(--as-sp-3);
+}
+</style>

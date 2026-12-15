@@ -18,6 +18,9 @@ import Notificaciones from '../views/Notificaciones.vue'
 import Notificar from '../views/Notificar.vue'
 import Seguimiento from '../views/Seguimiento.vue'
 import EvidenciaNotificacion from '../components/EvidenciaNotificacion.vue'
+import DialogoResultado from '../components/DialogoResultado.vue'
+import FichaNotificacion from '../components/FichaNotificacion.vue'
+import type { CalculoCostos, Opcion, ResultadoNotificacion } from '../types/cartera'
 import PestanaCobranzaContrato from '../components/PestanaCobranzaContrato.vue'
 import ordenesEs from '@/modules/ordenes/locales/es.json'
 import Agentes from '@/modules/ordenes/views/Agentes.vue'
@@ -63,6 +66,8 @@ const cartera = vi.hoisted(() => ({
   accionSeguimiento: vi.fn(),
   cerrarOrdenSeguimiento: vi.fn(),
   guardarConfiguracion: vi.fn(),
+  generarCostos: vi.fn(),
+  generarCostosEnBloque: vi.fn(),
 }))
 
 const ordenes = vi.hoisted(() => ({ obtenerUsuariosAgente: vi.fn(), cambiarEstadoOrden: vi.fn(), obtenerCatalogo: vi.fn(), obtenerOrdenes: vi.fn(), obtenerAgentes: vi.fn(), guardarAgente: vi.fn(), obtenerPuente: vi.fn() }))
@@ -183,6 +188,94 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   document.body.innerHTML = ''
+})
+
+// XEL1-826: costos de ejecución y cobranza, con la forma de CollectionsController::notice()
+const cerrada = { ...notificacion, estado: 'Recibida', estado_codigo: 'recibida', entregada: '2026-11-07T18:00:00+00:00', cerrada: '2026-11-07T18:00:00+00:00' }
+const calculo: CalculoCostos = { base: 1226.49, uma: 113.14, porcentaje: 24.53, minimo: 339.42, maximo: 28285, regla: 'minimo', monto: 339.42 }
+const resultados = catalogos.resultados as Opcion<ResultadoNotificacion>[]
+const ficha = (x: Record<string, unknown>) => ({ ...cerrada, historial: [{ accion: 'costos', usuario: 'Adilen', antes: null, despues: { monto: 339.42 }, fecha: '2026-12-15T18:00:00+00:00' }], puede_operar: true, puede_facturar: true, costos: null, costos_calculo: calculo, costos_motivo: null, puede_generar_costos: true, costos_al_capturar: false, ...x })
+const costosFacturados = { estado: 'facturada', monto: 339.42, base: 1226.49, uma: 113.14, regla: 'minimo', origen: 'atencion', factura: 'IN2612-300501', factura_url: 'https://comercial.test/compta/facture/card.php?facid=501', factura_abandonada: false, fecha: '2026-12-15T18:00:00+00:00', por: 'Adilen', error: null, intentos: 1 }
+
+describe('costos de ejecución y cobranza (XEL1-826)', () => {
+  const panel = () => h(FichaNotificacion, { abierto: true, id: 'n1', resultados })
+
+  it.each([
+    ['sin generar, con el botón', ficha({}), ['Costos de ejecución y cobranza', 'Sin generar', 'Monto a generar', '$339.42', 'el mínimo: 3 UMA de $113.14', 'Generar costos', 'Costos de cobranza generados · $339.42']],
+    ['facturada, con su folio', ficha({ costos: costosFacturados, costos_calculo: null, puede_generar_costos: false }), ['Facturada', 'IN2612-300501', 'Monto con IVA', 'Adilen']],
+    ['con error del puente', ficha({ costos: { ...costosFacturados, estado: 'error', factura: null, error: 'Aquasoft Comercial respondió 401' }, costos_calculo: null, puede_generar_costos: false }), ['Con error', 'Avisa a Sistemas', 'respondió 401']],
+    ['sin poder generarlos', ficha({ costos_motivo: 'no tiene adeudo registrado al notificar.', puede_generar_costos: false, costos_calculo: null }), ['No se pueden generar: no tiene adeudo registrado al notificar.']],
+  ] as const)('la ficha %s', async (_nombre, respuesta, textos) => {
+    cartera.obtenerNotificacion.mockResolvedValue(respuesta)
+
+    const w = montar({ render: panel })
+
+    await flushPromises()
+    await flushPromises()
+
+    const texto = document.body.textContent ?? ''
+    for (const t of textos)
+      expect(texto).toContain(t)
+    expect(texto).not.toMatch(/\bcartera\.[a-z]+\.[a-zA-Z]+/)
+    expect(avisos.filter(a => a.includes('[Vue warn]'))).toEqual([])
+    w.unmount()
+  })
+
+  it('quien no tiene el permiso no ve la sección si no hay costos', async () => {
+    cartera.obtenerNotificacion.mockResolvedValue(ficha({ puede_facturar: false, puede_generar_costos: false }))
+
+    const w = montar({ render: panel })
+
+    await flushPromises()
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('Costos de ejecución y cobranza')
+    w.unmount()
+  })
+
+  it('el diálogo de captura ofrece la casilla sin marcar y con el cálculo', async () => {
+    const w = montar({ render: () => h(DialogoResultado, { abierto: true, titulo: 'Capturar resultado', resultados, ofrecerCostos: true, calculo }) })
+
+    await flushPromises()
+
+    const texto = document.body.textContent ?? ''
+    const casilla = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+
+    expect(texto).toContain('Generar costos de ejecución y cobranza')
+    expect(texto).toContain('Factura S-55 por $339.42 con IVA (el mínimo: 3 UMA de $113.14)')
+    expect(casilla).toHaveLength(1)
+    expect(casilla[0].checked).toBe(false)
+    expect(avisos.filter(a => a.includes('[Vue warn]'))).toEqual([])
+    w.unmount()
+  })
+
+  it('la lista muestra la columna y el filtro de costos a quien los genera', async () => {
+    cartera.obtenerNotificaciones.mockResolvedValue({ notificaciones: [{ ...cerrada, costos: costosFacturados }], paginacion: { pagina: 1, por_pagina: 50, total: 1 }, puede_operar: true, puede_facturar: true })
+
+    const w = montar(Notificaciones)
+
+    await flushPromises()
+    await flushPromises()
+
+    const texto = document.body.textContent ?? ''
+
+    expect(texto).toContain('Facturada')
+    expect(texto).toContain('IN2612-300501')
+    expect(texto).toContain('Costos')
+    expect(avisos.filter(a => a.includes('[Vue warn]'))).toEqual([])
+    w.unmount()
+  })
+
+  it('configuración muestra la UMA con centavos', async () => {
+    cartera.obtenerConfiguracion.mockResolvedValue({ valores: { vigencia_dias: 90, capacidad_lote: 45, seguimiento_dias: 15, uma_diaria: 113.14 }, limites: { vigencia_dias: { min: 1, max: 365 }, capacidad_lote: { min: 1, max: 500 }, seguimiento_dias: { min: 1, max: 180 }, uma_diaria: { min: 1, max: 10000 } }, puede_editar: true })
+
+    const w = montar(Configuracion)
+
+    await flushPromises()
+    await flushPromises()
+    expect(document.body.textContent).toContain('Valor diario de la UMA')
+    expect(document.querySelector<HTMLInputElement>('input[step="0.01"]')?.value).toBe('113.14')
+    w.unmount()
+  })
 })
 
 describe('pantallas de cartera y del núcleo', () => {

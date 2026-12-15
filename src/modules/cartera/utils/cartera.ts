@@ -1,4 +1,5 @@
-import type { EstadoNotificacion, EstadoTicket, FiltrosBusqueda, FiltrosNotificaciones, ItemCatalogo } from '../types/cartera'
+import type { CalculoCostos, EstadoCostos, EstadoNotificacion, EstadoTicket, FiltrosBusqueda, FiltrosNotificaciones, ItemCatalogo, Notificacion } from '../types/cartera'
+import { moneda } from '@/utils/formato'
 
 /*
  * Reglas puras del módulo de cartera: cuerpo de la búsqueda, cascada de catálogos, colores y descarga.
@@ -69,7 +70,7 @@ export function recortar(seleccion: number[], opciones: ItemCatalogo[]): number[
 
 export function parametrosNotificaciones(f: FiltrosNotificaciones, pagina: number, porPagina: number): Record<string, string | number> {
   const p: Record<string, string | number> = { pagina, por_pagina: porPagina }
-  for (const clave of ['estado', 'lote', 'notificador', 'origen', 'desde', 'hasta'] as const) {
+  for (const clave of ['estado', 'lote', 'notificador', 'origen', 'costos', 'desde', 'hasta'] as const) {
     const v = f[clave]
     if (v)
       p[clave] = v
@@ -81,7 +82,7 @@ export function parametrosNotificaciones(f: FiltrosNotificaciones, pagina: numbe
 }
 
 export function filtrosNotificacionesIniciales(): FiltrosNotificaciones {
-  return { estado: null, lote: null, notificador: null, cuenta: '', origen: null, desde: null, hasta: null }
+  return { estado: null, lote: null, notificador: null, cuenta: '', origen: null, costos: null, desde: null, hasta: null }
 }
 
 /** Token de color del chip de estado de una notificación. */
@@ -119,6 +120,24 @@ export function grupoResultado(estado: string | null | undefined): GrupoResultad
 export const TOKEN_GRUPO: Record<GrupoResultado, string> = { entregada: 'success', noEntregada: 'error', proceso: 'warning', otro: 'secondary' }
 
 export const COLOR_TICKET: Record<EstadoTicket, string> = { creado: 'success', pendiente: 'warning', fallido: 'error' }
+
+/** Cómo salió el monto: el 2 % del adeudo, el mínimo de 3 UMA o el máximo de 250 UMA (XEL1-826). */
+export function textoCalculoCostos(t: (clave: string, valores?: Record<string, unknown>) => string, c: Pick<CalculoCostos, 'regla' | 'base' | 'uma'>): string {
+  return t(`cartera.costos.regla.${c.regla}`, { base: moneda(c.base), uma: moneda(c.uma) })
+}
+
+/** Costos de ejecución y cobranza (XEL1-826): en cola, facturada o con error. */
+export const COLOR_COSTOS: Record<EstadoCostos, string> = { en_cola: 'warning', facturada: 'success', error: 'error' }
+
+/**
+ * Se le pueden pedir costos desde la lista: cerrada con resultado o vencida y sin costos todavía. Lo demás (titular,
+ * adeudo, factura del módulo viejo) lo revisa el servidor y lo devuelve en errores.
+ */
+export function admiteCostos(n: Pick<Notificacion, 'estado_codigo' | 'costos'>): boolean {
+  const estado = n.estado_codigo
+
+  return !n.costos && !!estado && (ENTREGADA.includes(estado) || NO_ENTREGADA.includes(estado) || estado === 'vencida')
+}
 
 /** La notificación se puede capturar o cancelar desde aquí (sigue en proceso y no es del módulo viejo en uso). */
 export function esCapturable(n: { estado_codigo: EstadoNotificacion | null; se_captura_aqui: boolean }): boolean {

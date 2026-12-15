@@ -5,12 +5,22 @@ import { normalizarError } from '@/services/errores'
 import type { ErrorReporte } from '@/services/errores'
 
 /** Lo que se edita en la pantalla, en su orden. */
-export const CLAVES_CONFIGURACION = ['vigencia_dias', 'capacidad_lote', 'seguimiento_dias', 'revisita_intentos', 'ticket_qr'] as const
+export const CLAVES_CONFIGURACION = ['vigencia_dias', 'capacidad_lote', 'seguimiento_dias', 'revisita_intentos', 'ticket_qr', 'uma_diaria'] as const
 
-/** Configuración de cartera: vigencia, capacidad del lote, seguimiento, revisitas y el QR del comprobante. */
+/** Valores en pesos, con hasta dos decimales (XEL1-826); los demás son enteros. */
+export const CLAVES_DECIMALES: readonly (keyof Configuracion)[] = ['uma_diaria']
+
+/** El valor es válido para su clave: entero, o importe con hasta dos decimales. */
+export function valorValido(clave: keyof Configuracion, v: number, min: number, max: number): boolean {
+  const forma = CLAVES_DECIMALES.includes(clave) ? Number.isFinite(v) && Math.abs(Math.round(v * 100) - v * 100) < 1e-6 : Number.isInteger(v)
+
+  return forma && v >= min && v <= max
+}
+
+/** Configuración de cartera: vigencia, capacidad del lote, seguimiento, revisitas, el QR del comprobante y la UMA. */
 export function useConfiguracion() {
   const datos = ref<RespuestaConfiguracion | null>(null)
-  const edicion = reactive<Configuracion>({ vigencia_dias: 90, capacidad_lote: 45, seguimiento_dias: 15, revisita_intentos: 3, ticket_qr: 0 })
+  const edicion = reactive<Configuracion>({ vigencia_dias: 90, capacidad_lote: 45, seguimiento_dias: 15, revisita_intentos: 3, ticket_qr: 0, uma_diaria: 113.14 })
   const cargando = ref(false)
   const guardando = ref(false)
   const error = ref<ErrorReporte | null>(null)
@@ -37,7 +47,7 @@ export function useConfiguracion() {
     for (const clave of claves.value) {
       const v = Number(edicion[clave])
       const { min, max } = datos.value.limites[clave]
-      if (!Number.isInteger(v) || v < min || v > max)
+      if (!valorValido(clave, v, min, max))
         return clave
     }
 
