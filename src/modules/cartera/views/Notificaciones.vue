@@ -27,7 +27,7 @@ const catalogos = ref<RespuestaCatalogos | null>(null)
 const fichaId = ref<string | null>(null)
 const fichaAbierta = ref(false)
 const capturando = ref(false)
-const cuenta = ref('')
+const texto = ref('')
 
 const resultados = computed(() => catalogos.value?.resultados ?? [])
 const lotes = ref<Lote[]>([])
@@ -101,12 +101,12 @@ async function generarCostos() {
   n.cargar(n.paginacion.value.pagina)
 }
 
-function buscarCuenta() {
-  n.aplicar({ cuenta: cuenta.value })
+function buscar() {
+  n.aplicar({ buscar: texto.value })
 }
 
 function limpiar() {
-  cuenta.value = ''
+  texto.value = ''
   n.limpiar()
 }
 
@@ -147,14 +147,14 @@ onBeforeUnmount(() => n.detener())
       @limpiar="limpiar"
     >
       <VTextField
-        v-model="cuenta"
-        :label="t('cartera.notificaciones.buscarCuenta')"
+        v-model="texto"
+        :label="t('cartera.notificaciones.buscar')"
         prepend-inner-icon="tabler-search"
         clearable
         class="as-filtro--sm"
-        @keyup.enter="buscarCuenta"
-        @click:clear="cuenta = ''; buscarCuenta()"
-        @blur="cuenta !== n.filtros.cuenta && buscarCuenta()"
+        @keyup.enter="buscar"
+        @click:clear="texto = ''; buscar()"
+        @blur="texto !== n.filtros.buscar && buscar()"
       />
       <VSelect
         :model-value="n.filtros.estado"
@@ -212,6 +212,14 @@ onBeforeUnmount(() => n.detener())
         @update:model-value="(v: FiltroCostos | null) => n.aplicar({ costos: v })"
       />
     </AsBarraFiltros>
+
+    <p
+      v-if="n.busquedaAmplia.value"
+      class="as-secundario text-body-2 mb-3"
+      role="status"
+    >
+      {{ t('cartera.notificaciones.busquedaAmplia') }}
+    </p>
 
     <div
       v-if="contadores.length"

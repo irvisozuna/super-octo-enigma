@@ -149,8 +149,8 @@ describe('reglas puras', () => {
   })
 
   it('parámetros de la lista y qué se puede capturar', () => {
-    expect(parametrosNotificaciones({ ...filtrosNotificacionesIniciales(), cuenta: ' 401 ', estado: 'firmada' }, 2, 50))
-      .toEqual({ pagina: 2, por_pagina: 50, cuenta: '401', estado: 'firmada' })
+    expect(parametrosNotificaciones({ ...filtrosNotificacionesIniciales(), buscar: ' NC2611-00048 ', estado: 'firmada' }, 2, 50))
+      .toEqual({ pagina: 2, por_pagina: 50, buscar: 'NC2611-00048', estado: 'firmada' })
     expect(esCapturable(notificacion({}))).toBe(true)
     expect(esCapturable(notificacion({ estado_codigo: 'recibida' }))).toBe(false)
     expect(esCapturable(notificacion({ se_captura_aqui: false }))).toBe(false)
@@ -317,9 +317,9 @@ describe('useNotificaciones', () => {
     expect([...n.seleccion.value]).toEqual(['a', 'd'])
 
     api.obtenerNotificaciones.mockResolvedValueOnce({ notificaciones: [notificacion({ id: 'd' })], paginacion: { pagina: 1, por_pagina: 50, total: 1 }, puede_operar: true })
-    await n.aplicar({ cuenta: '40000001' })
+    await n.aplicar({ buscar: '40000001' })
     expect([...n.seleccion.value]).toEqual(['d'])
-    expect(api.obtenerNotificaciones.mock.calls[1][0]).toEqual({ pagina: 1, por_pagina: 50, cuenta: '40000001' })
+    expect(api.obtenerNotificaciones.mock.calls[1][0]).toEqual({ pagina: 1, por_pagina: 50, buscar: '40000001' })
 
     // Si otra persona ya la capturó, al recargar deja de estar marcada
     api.obtenerNotificaciones.mockResolvedValueOnce({ notificaciones: [notificacion({ id: 'd', estado_codigo: 'firmada' })], paginacion: { pagina: 1, por_pagina: 50, total: 1 }, puede_operar: true })

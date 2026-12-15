@@ -75,14 +75,14 @@ export function parametrosNotificaciones(f: FiltrosNotificaciones, pagina: numbe
     if (v)
       p[clave] = v
   }
-  if (f.cuenta.trim())
-    p.cuenta = f.cuenta.trim()
+  if (f.buscar.trim())
+    p.buscar = f.buscar.trim()
 
   return p
 }
 
 export function filtrosNotificacionesIniciales(): FiltrosNotificaciones {
-  return { estado: null, lote: null, notificador: null, cuenta: '', origen: null, costos: null, desde: null, hasta: null }
+  return { estado: null, lote: null, notificador: null, buscar: '', origen: null, costos: null, desde: null, hasta: null }
 }
 
 /** Token de color del chip de estado de una notificación. */

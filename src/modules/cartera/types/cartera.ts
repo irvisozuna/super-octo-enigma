@@ -277,6 +277,9 @@ export interface RespuestaNotificaciones {
   /** Tiene «Generar costos de cobranza» (XEL1-826). */
   puede_facturar?: boolean
 
+  /** Hubo más titulares con ese nombre de los que se buscan: la lista sale recortada (XEL1-827). */
+  busqueda_amplia?: boolean
+
   /** Cuántas hay en cada estado con los demás filtros (sin el de estado), para los contadores (XEL1-680). */
   conteos?: Partial<Record<EstadoNotificacion, number>>
 }
@@ -376,7 +379,9 @@ export interface FiltrosNotificaciones {
   estado: EstadoNotificacion | null
   lote: string | null
   notificador: string | null
-  cuenta: string
+
+  /** Cuenta, folio NC… (o parte) o nombre del titular (XEL1-827). */
+  buscar: string
   origen: 'atencion' | 'legado' | null
   costos: FiltroCostos | null
   desde: string | null

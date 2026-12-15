@@ -15,6 +15,7 @@ export function useNotificaciones(porPagina = 50) {
   const paginacion = ref<Paginacion>({ pagina: 1, por_pagina: porPagina, total: 0 })
   const puedeOperar = ref(false)
   const puedeFacturar = ref(false)
+  const busquedaAmplia = ref(false)
   const conteos = ref<Partial<Record<EstadoNotificacion, number>>>({})
   const cargando = ref(false)
   const error = ref<ErrorReporte | null>(null)
@@ -42,6 +43,7 @@ export function useNotificaciones(porPagina = 50) {
       paginacion.value = r.paginacion
       puedeOperar.value = r.puede_operar
       puedeFacturar.value = r.puede_facturar ?? false
+      busquedaAmplia.value = r.busqueda_amplia ?? false
       conteos.value = r.conteos ?? {}
       error.value = null
 
@@ -85,7 +87,7 @@ export function useNotificaciones(porPagina = 50) {
     controlador?.abort()
   }
 
-  return { filtros, filas, paginacion, puedeOperar, puedeFacturar, conteos, cargando, error, seleccion, capturables, marcable, marcables, paraCapturar, paraCostos, activos, cargar, aplicar, limpiar, alternar, marcarTodas, detener }
+  return { filtros, filas, paginacion, puedeOperar, puedeFacturar, busquedaAmplia, conteos, cargando, error, seleccion, capturables, marcable, marcables, paraCapturar, paraCostos, activos, cargar, aplicar, limpiar, alternar, marcarTodas, detener }
 }
 
 /** Costos de ejecución y cobranza para varias notificaciones cerradas; devuelve cuántas y cuáles no (XEL1-826). */

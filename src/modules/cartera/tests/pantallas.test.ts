@@ -265,6 +265,22 @@ describe('costos de ejecución y cobranza (XEL1-826)', () => {
     w.unmount()
   })
 
+  it('el buscador de la lista acepta cuenta, referencia o titular y avisa si el nombre trae demasiados (XEL1-827)', async () => {
+    cartera.obtenerNotificaciones.mockResolvedValue({ notificaciones: [cerrada], paginacion: { pagina: 1, por_pagina: 50, total: 1 }, puede_operar: true, busqueda_amplia: true })
+
+    const w = montar(Notificaciones)
+
+    await flushPromises()
+    await flushPromises()
+
+    const texto = document.body.textContent ?? ''
+
+    expect(texto).toContain('Cuenta, referencia o titular')
+    expect(texto).toContain('escribe el nombre más completo')
+    expect(avisos.filter(a => a.includes('[Vue warn]'))).toEqual([])
+    w.unmount()
+  })
+
   it('configuración muestra la UMA con centavos', async () => {
     cartera.obtenerConfiguracion.mockResolvedValue({ valores: { vigencia_dias: 90, capacidad_lote: 45, seguimiento_dias: 15, uma_diaria: 113.14 }, limites: { vigencia_dias: { min: 1, max: 365 }, capacidad_lote: { min: 1, max: 500 }, seguimiento_dias: { min: 1, max: 180 }, uma_diaria: { min: 1, max: 10000 } }, puede_editar: true })
 
