@@ -47,12 +47,8 @@ const reportesRoutes: RouteRecordRaw[] = [
     props: true,
     meta: { action: 'manage', subject: 'reportes-admin' },
   },
-  {
-    path: '/reportes/admin/usuarios',
-    name: 'reportesAdminUsuarios',
-    component: () => import('./views/admin/UsuariosRoles.vue'),
-    meta: { action: 'manage', subject: 'reportes-admin' },
-  },
+
+  // «Usuarios y roles» pasó a Administración (XEL1-830): src/modules/administracion/routes.ts
   {
     path: '/reportes/admin/permisos',
     name: 'reportesAdminPermisos',
